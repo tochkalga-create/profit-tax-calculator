@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Калькулятор долей налога на прибыль</title>
+  <script>
+    // НАСТРОЙКИ КАЛЬКУЛЯТОРА. Ставки указаны в процентах.
+    const settings = {
+      defaultYear: 2026,
+      firstYear: 2025,
+      lastYear: 2031,
+      defaultPeriod: "q1",
+      periods: {
+        q1: { label: "I квартал", end: "31 марта", months: 3 },
+        q2: { label: "Полугодие", end: "30 июня", months: 6 },
+        q3: { label: "9 месяцев", end: "30 сентября", months: 9 },
+        q4: { label: "Год", end: "31 декабря", months: 12, finalDay: 31 }
+      },
+      rates: [
+        { from: 2025, through: 2030, regional: 17, federal: 8 },
+        { from: 2031, through: 2031, regional: 18, federal: 7 }
+      ],
+      payrollWeight: 0.5,  // П. 2 ст. 288 НК РФ. Остальной вес приходится на ОС.
+      shareDecimals: 6,
+      moneyDecimals: 2,
+      headName: "Головная организация",
+      branchName: "Подразделение",
+      initialBranches: 1
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172b27;
+      --muted: #49625c;
+      --green: #135342;
+      --green-dark: #0d4235;
+      --light: #e8f3ed;
+      --line: #d5e2dc;
+      font: 16px/1.5 system-ui, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: #f2f6f3;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { width: min(100% - 32px, 970px); margin: 36px auto 52px; }
+    header { padding: clamp(24px, 5vw, 46px); border-radius: 24px; background: #103c32; color: #fff; }
+    header p { color: #d1e8df; margin: 9px 0 0; max-width: 580px; }
+    h1, h2, h3, p, dl { margin: 0; }
+    h1 { max-width: 690px; font-size: clamp(1.75rem, 5vw, 2.9rem); line-height: 1.12; letter-spacing: -.035em; }
+    h2 { font-size: 1.28rem; line-height: 1.25; margin-bottom: 10px; }
+    h3 { font-size: 1rem; overflow-wrap: anywhere; }
+    section { margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: clamp(16px, 3vw, 28px); }
+    .hint { font-size: .89rem; color: var(--muted); }
+    .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .field { display: grid; gap: 5px; min-width: 0; align-content: start; }
+    .field span { font-size: .86rem; font-weight: 650; }
+    input, select, textarea {
+      min-width: 0; width: 100%; border: 1px solid #a6bcb3; border-radius: 9px;
+      background: #fff; color: var(--ink); padding: 10px; font: inherit; min-height: 44px;
+    }
+    input[aria-invalid="true"] { border-color: #a13630; }
+    textarea { resize: vertical; }
+    :focus-visible { outline: 3px solid #4e8f79; outline-offset: 2px; }
+    button { min-height: 44px; padding: 8px 14px; border-radius: 9px; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { cursor: default; opacity: .55; }
+    .secondary { border: 1px solid #a6bcb3; background: #fff; color: var(--green-dark); }
+    .secondary:hover { background: var(--light); }
+    .primary { border: 1px solid var(--green); background: var(--green); color: #fff; }
+    .primary:hover:enabled { background: var(--green-dark); }
+    .units { display: grid; gap: 10px; margin: 15px 0 12px; }
+    .unit { border-radius: 13px; padding: 13px; border: 1px solid var(--line); background: #f8faf9; }
+    .unit-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; }
+    .remove { padding-inline: 10px; font-size: .84rem; border: 0; background: transparent; color: #7a332b; }
+    .remove:hover { background: #f9ebe7; }
+    .checkbox { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; margin-top: 4px; font-size: .89rem; cursor: pointer; }
+    .checkbox input { width: 18px; height: 18px; min-height: auto; accent-color: var(--green); }
+    .rate-field { max-width: 280px; }
+    #period-note, .rate-help { margin-top: 8px; }
+    .totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+    .totals div { min-width: 0; background: var(--light); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
+    dt { color: var(--muted); font-size: .84rem; }
+    dd { margin: 3px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+    .totals dd { color: var(--green-dark); font-size: clamp(1.1rem, 3vw, 1.55rem); font-variant-numeric: tabular-nums; }
+    #breakdown { display: grid; gap: 8px; margin-top: 14px; }
+    .result { border: 1px solid var(--line); border-radius: 13px; padding: 12px; }
+    .result summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 3px 12px; cursor: pointer; }
+    .result summary::-webkit-details-marker { display: none; }
+    .result summary strong { overflow-wrap: anywhere; }
+    .result summary b { color: var(--green-dark); }
+    .result .factors, .result .toggle { grid-column: 1 / -1; color: var(--muted); font-size: .84rem; }
+    .result .toggle::before { content: "▸ "; }
+    .result[open] .toggle::before { content: "▾ "; }
+    .result dl { margin-top: 8px; }
+    .result dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 8px; align-items: baseline; border-top: 1px solid var(--line); padding: 6px 0; }
+    .result dd { font-size: .89rem; text-align: right; }
+    .copy-area { margin-top: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+    .method { margin-top: 14px; font-size: .86rem; color: var(--muted); }
+    .method summary { cursor: pointer; width: fit-content; color: var(--green-dark); }
+    .method p { margin-top: 7px; }
+    .series { margin-top: 5px; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 12px; }
+    .series .method { margin: 0 0 8px; }
+    .series .method ul { margin: 4px 0 8px; padding-inline-start: 20px; }
+    .series .method li + li { margin-top: 3px; }
+    .series .fields { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 0; }
+    .series strong { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+    a { color: var(--green-dark); }
+    @media (max-width: 590px) {
+      main { width: calc(100% - 20px); margin: 10px auto 28px; }
+      header, section { border-radius: 15px; }
+      .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .series .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wide-mobile { grid-column: 1 / -1; }
+      .totals { grid-template-columns: 1fr 1fr; }
+      .totals div:last-child { grid-column: 1 / -1; }
+      .primary { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Калькулятор долей налога на прибыль</h1>
+      <p>Распределите прибыль между головной организацией и обособленными подразделениями по ФОТ и стоимости основных средств.</p>
+    </header>
+
+    <section aria-labelledby="period-title">
+      <h2 id="period-title">Период и налоговая база</h2>
+      <div class="fields">
+        <label class="field"><span>Год</span><select id="year"></select></label>
+        <label class="field"><span>Период</span><select id="period"></select></label>
+        <label class="field wide-mobile"><span>Налоговая база, ₽</span><input id="base" inputmode="decimal" placeholder="0,00"></label>
+      </div>
+      <p class="hint" id="period-note"></p>
+      <label class="checkbox"><input id="custom-federal" type="checkbox"> <span>Другая федеральная ставка</span></label>
+      <label class="field rate-field" id="federal-field" hidden><span>Федеральная ставка, %</span><input id="federal-rate" inputmode="decimal"></label>
+      <p class="hint" id="standard-rates"></p>
+    </section>
+
+    <section aria-labelledby="units-title">
+      <h2 id="units-title">Головная организация и подразделения</h2>
+      <p class="hint">Введите готовые суммы из налогового учёта или рассчитайте их по месяцам в карточке подразделения.</p>
+      <div class="units" id="units"></div>
+      <button type="button" class="secondary" id="add-unit">+ Добавить подразделение</button>
+      <p class="hint rate-help">Для льготы укажите применимую региональную ставку и при желании её основание. Если льгота действует для отдельной налоговой базы, выполните по ней отдельный расчёт с соответствующими показателями.</p>
+    </section>
+
+    <section aria-labelledby="result-title">
+      <h2 id="result-title">Результат расчёта</h2>
+      <p id="status" class="hint" role="status"></p>
+      <div id="results" hidden>
+        <dl class="totals">
+          <div><dt>В бюджеты субъектов РФ</dt><dd id="regional-total"></dd></div>
+          <div><dt>В федеральный бюджет</dt><dd id="federal-total"></dd></div>
+          <div><dt>Всего исчислено</dt><dd id="tax-total"></dd></div>
+        </dl>
+        <p id="company-totals" class="hint"></p>
+        <div id="breakdown"></div>
+      </div>
+      <details class="method">
+        <summary>Правила расчёта и источники</summary>
+        <p>Доля прибыли равна среднему двух удельных весов по п. 2 ст. 288 НК РФ. Для региональной части долю умножают на налоговую базу и ставку подразделения. Федеральную часть считают по всей базе.</p>
+        <p>ФОТ — расходы на оплату труда для целей налога на прибыль. Применяйте этот показатель, если он выбран в налоговой учётной политике. При нулевой стоимости ОС по всей организации в формуле доли ОП удельный вес ОС равен нулю. <a href="https://www.kontur-extern.ru/info/normativ/document/8/401142-pismo-minfina-rf-ot-25-08-2021-n-03-03-06-1-68416" target="_blank" rel="noopener">Письмо Минфина от 25.08.2021 № 03-03-06/1/68416</a></p>
+        <p>Суммы показаны с копейками до зачёта авансов и применения вычетов. Для расчётов по закрытым подразделениям применяются специальные правила.</p>
+        <p><a href="https://www.consultant.ru/document/cons_doc_LAW_28165/a6611e1b318d2a6ef1c541ed45e61a6e0f5d67a9/" target="_blank" rel="noopener">Статья 288 НК РФ</a> · <a href="https://www.nalog.gov.ru/rn77/taxation/taxes/profitul/" target="_blank" rel="noopener">Ставки и периоды на сайте ФНС</a></p>
+      </details>
+      <div class="copy-area">
+        <button type="button" class="primary" id="copy" disabled>Скопировать расчёт</button>
+        <span class="hint" id="copy-status" role="status"></span>
+        <textarea id="manual-copy" rows="7" aria-label="Текст расчёта для копирования" readonly hidden></textarea>
+      </div>
+    </section>
+    <noscript>Для расчёта включите JavaScript в браузере.</noscript>
+  </main>
+
+  <template id="unit-template">
+    <article class="unit">
+      <div class="unit-head"><h3></h3><button class="remove" type="button">Удалить</button></div>
+      <div class="fields">
+        <label class="field wide-mobile name-field"><span>Название подразделения</span><input name="unit-name" maxlength="100"></label>
+        <label class="field"><span>ФОТ, ₽</span><input name="payroll" inputmode="decimal" placeholder="0,00"></label>
+        <label class="field"><span>Средняя стоимость ОС, ₽</span><input name="assets" inputmode="decimal" placeholder="0,00"></label>
+      </div>
+      <label class="checkbox"><input name="monthly-payroll" type="checkbox"> <span>Рассчитать ФОТ по месяцам</span></label>
+      <div class="series payroll-series" hidden>
+        <details class="method">
+          <summary>Как рассчитать ФОТ</summary>
+          <p>Берите расходы на оплату труда по ст. 255 НК РФ, если этот показатель выбран в налоговой учётной политике. При методе начисления вводите суммы, начисленные за каждый месяц, включая учитываемые премии, надбавки и отпускные. Если расходов за месяц нет, внесите 0.</p>
+          <p><b>Что исключить из расчёта ФОТ</b></p>
+          <ul>
+            <li>Обязательные страховые взносы работодателя.</li>
+            <li>Пособие за первые три дня болезни или бытовой травмы, выплаченное за счёт работодателя. Это прочие расходы по подп. 48.1 п. 1 ст. 264 НК РФ.</li>
+            <li>Арендную плату за имущество, в том числе за автомобиль без экипажа, и компенсацию за использование личного автомобиля в служебных поездках.</li>
+            <li>Суточные, возмещение проезда и проживания в командировке.</li>
+            <li>Материальную помощь социального характера и стоимость подарков, переданных безвозмездно.</li>
+            <li>Вознаграждения по договорам ГПХ с ИП. Выплаты внештатным физлицам за работы по ГПХ могут учитываться по п. 21 ст. 255 НК РФ.</li>
+          </ul>
+          <p>Калькулятор складывает месячные суммы с января по последний месяц выбранного периода.</p>
+          <p><a href="https://www.consultant.ru/document/cons_doc_LAW_28165/7b1ea255e5f4f1ac2bb055d2d61a28b4a03f6856/" target="_blank" rel="noopener">Ст. 255 НК РФ</a> · <a href="https://www.consultant.ru/document/cons_doc_LAW_28165/3fdee9a04c76f1af1e084502759523cd77da7d16/" target="_blank" rel="noopener">Ст. 264 НК РФ</a> · <a href="https://www.consultant.ru/document/cons_doc_LAW_28165/4a9b9d33ed310f587a190f133c589bb8711456b0/" target="_blank" rel="noopener">Ст. 270 НК РФ</a> · <a href="https://www.consultant.ru/document/cons_doc_LAW_28165/c73a455e4a14c69cc2f524415edf50a4e5d33551/" target="_blank" rel="noopener">П. 4 ст. 272 НК РФ</a></p>
+        </details>
+        <p class="hint">Введите расходы на оплату труда отдельно за каждый месяц, ₽.</p>
+        <div class="fields"></div>
+        <strong class="series-total" aria-live="polite"></strong>
+      </div>
+      <label class="checkbox"><input name="dated-assets" type="checkbox"> <span>Рассчитать среднюю стоимость ОС по датам</span></label>
+      <div class="series asset-series" hidden>
+        <details class="method">
+          <summary>Как рассчитать среднюю остаточную стоимость ОС</summary>
+          <p>На каждую дату внесите общую остаточную стоимость амортизируемых основных средств подразделения по данным налогового учёта. Относите ОС к подразделению, которое фактически использует их, и учитывайте стоимость один раз на каждую дату. Если остаток равен нулю, внесите 0.</p>
+          <p>За отчётный период берутся остатки на первое число каждого месяца с января и на первое число следующего месяца. За год берутся остатки на первое число каждого месяца и на 31 декабря. Сумма делится на число этих дат.</p>
+          <p><a href="https://www.consultant.ru/document/cons_doc_LAW_28165/18042e83afd04a04a91ff46533874f2a3fc2e3cf/" target="_blank" rel="noopener">П. 4 ст. 376 НК РФ</a> · <a href="https://www.kontur-extern.ru/info/normativ/document/8/212394-pismo-minfina-rf-ot-10-04-2013-n-03-03-06-1-11824" target="_blank" rel="noopener">Письмо Минфина от 10.04.2013 № 03-03-06/1/11824</a></p>
+        </details>
+        <p class="hint">Введите остаточную стоимость амортизируемых ОС на каждую дату, ₽.</p>
+        <div class="fields"></div>
+        <strong class="series-total" aria-live="polite"></strong>
+      </div>
+      <label class="checkbox"><input name="custom-rate" type="checkbox"> <span>Другая региональная ставка</span></label>
+      <div class="fields custom-fields" hidden>
+        <label class="field"><span>Региональная ставка, %</span><input name="rate" inputmode="decimal"></label>
+        <label class="field wide-mobile"><span>Основание льготы (необязательно)</span><input name="reason" maxlength="160" placeholder="Например, реквизиты закона"></label>
+      </div>
+    </article>
+  </template>
+  <script>
+    const get = id => document.getElementById(id);
+    const units = get("units");
+    const year = get("year");
+    const period = get("period");
+    const copyButton = get("copy");
+    const manualCopy = get("manual-copy");
+    const amountFormat = new Intl.NumberFormat("ru-RU", {
+      minimumFractionDigits: settings.moneyDecimals, maximumFractionDigits: settings.moneyDecimals
+    });
+    const inputFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 8 });
+    const shareFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: settings.shareDecimals });
+    const money = value => amountFormat.format(value) + " ₽";
+    const percent = ratio => shareFormat.format(ratio * 100) + "%";
+    const rateText = rate => inputFormat.format(rate) + "%";
+    const monthFormat = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });
+    const dateFormat = new Intl.DateTimeFormat("ru-RU", {
+      day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC"
+    });
+    const seriesValues = new WeakMap();
+    const sum = values => values.reduce((total, value) => total + value, 0);
+    const roundMoney = value => Number(amountFormat.formatToParts(value)
+      .map(part => part.type === "decimal" ? "." : part.type === "group" ? "" : part.value).join(""));
+    let branchNumber = 0;
+    let copyText = "";
+
+    function calculate(base, federalRate, entries) {
+      const payroll = sum(entries.map(entry => entry.payroll));
+      const assets = sum(entries.map(entry => entry.assets));
+      const rows = entries.map(entry => {
+        const payrollShare = payroll > 0 ? entry.payroll / payroll : 0;
+        const assetsShare = assets > 0 ? entry.assets / assets : 0;
+        const share = payrollShare * settings.payrollWeight + assetsShare * (1 - settings.payrollWeight);
+        return { ...entry, payrollShare, assetsShare, share };
+      });
+      // Доли ОП считаются по формуле ст. 288. Оставшаяся база относится к головной организации.
+      rows[0].share = Math.max(0, 1 - sum(rows.slice(1).map(row => row.share)));
+      for (const row of rows) {
+        row.base = base * row.share;
+        row.tax = roundMoney(row.base * row.rate / 100);
+      }
+      const regionalTax = roundMoney(sum(rows.map(row => row.tax)));
+      const federalTax = roundMoney(base * federalRate / 100);
+      return { rows, payroll, assets, regionalTax, federalTax, total: roundMoney(regionalTax + federalTax) };
+    }
+
+    function readNumber(input, max = Number.MAX_SAFE_INTEGER / 100, min = 0) {
+      const raw = input.value.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+      const value = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw) ? Number(raw) : NaN;
+      const valid = Number.isFinite(value) && value >= min && value <= max;
+      input.setAttribute("aria-invalid", String(raw !== "" && !valid));
+      return valid ? value : null;
+    }
+
+    function getPeriodFields(selectedYear, selectedPeriod) {
+      const months = Array.from({ length: selectedPeriod.months }, (_, month) =>
+        new Date(Date.UTC(selectedYear, month, 1)));
+      const last = selectedPeriod.finalDay
+        ? new Date(Date.UTC(selectedYear, selectedPeriod.months - 1, selectedPeriod.finalDay))
+        : new Date(Date.UTC(selectedYear, selectedPeriod.months, 1));
+      return {
+        payroll: months.map(date => ({ key: dateFormat.format(date), label: monthFormat.format(date) })),
+        assets: [...months, last].map(date => {
+          const label = dateFormat.format(date);
+          return { key: label, label };
+        })
+      };
+    }
+
+    function readSeries(useSeries, manual, panel, dates, average = false) {
+      panel.hidden = !useSeries;
+      manual.disabled = useSeries;
+      manual.closest("label").hidden = useSeries;
+      if (!useSeries) return { value: readNumber(manual), formula: "" };
+
+      const fields = panel.querySelector(".fields");
+      const fieldKey = dates.map(date => date.key).join("|");
+      if (panel.dataset.key !== fieldKey) {
+        const saved = seriesValues.get(panel) || new Map();
+        for (const input of fields.querySelectorAll("input")) saved.set(input.dataset.date, input.value);
+        seriesValues.set(panel, saved);
+        fields.replaceChildren();
+        for (const date of dates) {
+          const label = document.createElement("label");
+          label.className = "field";
+          const title = document.createElement("span");
+          title.textContent = date.label;
+          const input = document.createElement("input");
+          input.inputMode = "decimal";
+          input.placeholder = "0,00";
+          input.dataset.date = date.key;
+          input.value = saved.get(date.key) || "";
+          label.append(title, input);
+          fields.append(label);
+        }
+        panel.dataset.key = fieldKey;
+      }
+
+      const values = [...fields.querySelectorAll("input")].map(input =>
+        average ? readNumber(input) : readNumber(input, undefined, -Number.MAX_SAFE_INTEGER / 100));
+      const complete = values.every(value => value !== null);
+      const total = sum(values);
+      const value = complete && total >= 0 ? total / (average ? values.length : 1) : null;
+      const formula = value === null ? "" : average
+        ? money(total) + " ÷ " + values.length + " = " + money(value)
+        : money(value) + " за " + values.length + " мес.";
+      const pending = !complete ? "Заполнено " + values.filter(value => value !== null).length + " из " + values.length
+        : "Проверьте корректировки. Итоговый ФОТ должен быть не меньше нуля.";
+      const result = panel.querySelector(".series-total");
+      const message = value === null ? pending : (average ? "Средняя стоимость ОС · " : "ФОТ с начала года · ") + formula;
+      if (result.textContent !== message) result.textContent = message;
+      return { value, formula };
+    }
+
+    function addUnit(head = false) {
+      const card = get("unit-template").content.firstElementChild.cloneNode(true);
+      const name = card.querySelector("[name=unit-name]");
+      const remove = card.querySelector(".remove");
+      const title = card.querySelector("h3");
+      if (head) {
+        card.dataset.head = "true";
+        title.textContent = settings.headName;
+        card.querySelector(".name-field").hidden = true;
+        remove.hidden = true;
+      } else {
+        const defaultName = settings.branchName + " " + (++branchNumber);
+        title.textContent = defaultName;
+        name.placeholder = defaultName;
+        remove.setAttribute("aria-label", "Удалить: " + defaultName);
+        remove.addEventListener("click", () => {
+          const focusTarget = card.nextElementSibling?.querySelector("[name=unit-name]") || get("add-unit");
+          card.remove();
+          update();
+          focusTarget.focus();
+        });
+      }
+      units.append(card);
+      return name;
+    }
+
+    function readEntry(card, standardRate, dates) {
+      const field = name => card.querySelector('[name="' + name + '"]');
+      const name = field("unit-name");
+      const useCustom = field("custom-rate").checked;
+      card.querySelector(".custom-fields").hidden = !useCustom;
+      const rateField = field("rate");
+      rateField.placeholder = inputFormat.format(standardRate);
+      const title = card.dataset.head ? settings.headName : name.value.trim() || name.placeholder;
+      card.querySelector("h3").textContent = title;
+      card.querySelector(".remove").setAttribute("aria-label", "Удалить: " + title);
+      const payroll = readSeries(field("monthly-payroll").checked, field("payroll"), card.querySelector(".payroll-series"), dates.payroll);
+      const assets = readSeries(field("dated-assets").checked, field("assets"), card.querySelector(".asset-series"), dates.assets, true);
+      return {
+        title,
+        payroll: payroll.value,
+        payrollFormula: payroll.formula,
+        assets: assets.value,
+        assetsFormula: assets.formula,
+        rate: useCustom ? readNumber(rateField, 100) : standardRate,
+        reason: useCustom ? field("reason").value.trim() : ""
+      };
+    }
+
+    function showMessage(message) {
+      if (get("status").textContent !== message) get("status").textContent = message;
+    }
+
+    function update() {
+      const selectedPeriod = settings.periods[period.value];
+      const rates = settings.rates.find(rule => year.value >= rule.from && year.value <= rule.through);
+      get("period-note").textContent = "С 1 января по " + selectedPeriod.end + " " + year.value + " года. Все показатели введите за этот период.";
+      if (!rates) {
+        showMessage("Для выбранного года добавьте ставки в настройки файла.");
+        get("results").hidden = true;
+        copyButton.disabled = true;
+        return;
+      }
+      get("standard-rates").textContent = "Стандартные ставки: региональная " + rateText(rates.regional) + ", федеральная " + rateText(rates.federal) + ".";
+      const federalInput = get("federal-rate");
+      const customFederal = get("custom-federal").checked;
+      get("federal-field").hidden = !customFederal;
+      federalInput.placeholder = inputFormat.format(rates.federal);
+      const base = readNumber(get("base"));
+      const federalRate = customFederal ? readNumber(federalInput, 100) : rates.federal;
+      const dates = getPeriodFields(Number(year.value), selectedPeriod);
+      const entries = [...units.children].map(card => readEntry(card, rates.regional, dates));
+      const incomplete = base === null || federalRate === null ||
+        entries.some(entry => entry.payroll === null || entry.assets === null || entry.rate === null);
+      const zeroPayroll = entries.length > 1 && entries.every(entry => entry.payroll === 0);
+      const ready = !incomplete && !zeroPayroll;
+      get("results").hidden = !ready;
+      copyButton.disabled = !ready;
+      copyText = "";
+      manualCopy.hidden = true;
+      get("copy-status").textContent = "";
+      if (!ready) {
+        showMessage(incomplete
+          ? "Проверьте налоговую базу, ФОТ, стоимость ОС и выбранные ставки. В расчётных блоках заполните все месяцы или даты."
+          : "Общий ФОТ равен нулю. Для этого случая уточните применимый показатель из учётной политики.");
+        return;
+      }
+      const result = calculate(base, federalRate, entries);
+      const note = result.assets === 0 && entries.length > 1
+        ? "Стоимость ОС по организации равна нулю. В расчёте долей подразделений удельный вес ОС принят равным 0%, остаток доли относится к головной организации."
+        : "";
+      showMessage(note);
+      get("regional-total").textContent = money(result.regionalTax);
+      get("federal-total").textContent = money(result.federalTax);
+      get("federal-total").previousElementSibling.textContent = "В федеральный бюджет · " + rateText(federalRate);
+      get("tax-total").textContent = money(result.total);
+      get("company-totals").textContent = "По организации · ФОТ " + money(result.payroll) + " · средняя стоимость ОС " + money(result.assets);
+      renderBreakdown(result, base, federalRate, selectedPeriod.label + " " + year.value, note);
+    }
+
+    function renderBreakdown(result, base, federalRate, selectedPeriod, note) {
+      const breakdown = get("breakdown");
+      const open = new Set([...breakdown.children].filter(detail => detail.open).map(detail => detail.dataset.unit));
+      breakdown.replaceChildren();
+      const lines = [
+        "Налог на прибыль · " + selectedPeriod,
+        "Налоговая база организации — " + money(base),
+        get("company-totals").textContent,
+        ...(note ? [note] : [])
+      ];
+      result.rows.forEach((row, index) => {
+        const key = units.children[index].querySelector("[name=unit-name]").placeholder || "head";
+        const details = document.createElement("details");
+        details.className = "result";
+        details.dataset.unit = key;
+        details.open = open.has(key);
+        const summary = document.createElement("summary");
+        const title = document.createElement("strong");
+        title.textContent = row.title;
+        const share = document.createElement("b");
+        share.textContent = percent(row.share);
+        const factors = document.createElement("span");
+        factors.className = "factors";
+        factors.textContent = "Вес ФОТ " + percent(row.payrollShare) + " · вес ОС " + percent(row.assetsShare);
+        const hint = document.createElement("span");
+        hint.className = "toggle";
+        hint.textContent = money(row.tax) + " в бюджет субъекта РФ · расшифровка";
+        summary.append(title, share, factors, hint);
+        const showRatio = (value, total, ratio) =>
+          total ? money(value) + " ÷ " + money(total) + " → " + percent(ratio) : "Общий показатель равен 0";
+        const payrollWeight = settings.payrollWeight;
+        const shareFormula = payrollWeight === 0.5
+          ? "(" + percent(row.payrollShare) + " + " + percent(row.assetsShare) + ") ÷ 2"
+          : percent(row.payrollShare) + " × " + percent(payrollWeight) + " + " +
+            percent(row.assetsShare) + " × " + percent(1 - payrollWeight);
+        const breakdownRows = [
+          ...(row.payrollFormula ? [["ФОТ по месяцам", row.payrollFormula]] : []),
+          ...(row.assetsFormula ? [["Средняя стоимость ОС", row.assetsFormula]] : []),
+          ["Удельный вес ФОТ", showRatio(row.payroll, result.payroll, row.payrollShare)],
+          ["Удельный вес ОС", showRatio(row.assets, result.assets, row.assetsShare)],
+          ["Доля прибыли", index === 0 && !result.assets && result.rows.length > 1
+            ? "100% − сумма долей подразделений = " + percent(row.share)
+            : index === 0 && result.rows.length === 1
+              ? percent(row.share)
+              : shareFormula + " ≈ " + percent(row.share)],
+          ["База по доле", money(row.base)],
+          ["Региональная ставка", rateText(row.rate) + (row.reason ? " · " + row.reason : "")],
+          ["Региональный налог", money(row.tax)]
+        ];
+        const list = document.createElement("dl");
+        for (const [label, value] of breakdownRows) {
+          const pair = document.createElement("div");
+          const term = document.createElement("dt");
+          const definition = document.createElement("dd");
+          term.textContent = label;
+          definition.textContent = value;
+          pair.append(term, definition);
+          list.append(pair);
+        }
+        details.append(summary, list);
+        breakdown.append(details);
+        lines.push("", row.title, ...breakdownRows.map(([label, value]) => label + " — " + value));
+      });
+      lines.push("", "В бюджеты субъектов РФ — " + money(result.regionalTax),
+        "В федеральный бюджет (" + rateText(federalRate) + ") — " + money(result.federalTax),
+        "Всего исчислено — " + money(result.total),
+        "Суммы до зачёта авансов и применения вычетов.");
+      copyText = lines.join("\n");
+    }
+
+    copyButton.addEventListener("click", async () => {
+      const requestedText = copyText;
+      if (!requestedText) return;
+      try {
+        await navigator.clipboard.writeText(requestedText);
+      } catch {
+        if (requestedText !== copyText) return;
+        manualCopy.value = requestedText;
+        manualCopy.hidden = false;
+        manualCopy.focus();
+        manualCopy.select();
+        let copied = false;
+        try { copied = document.execCommand("copy"); } catch {}
+        if (!copied) {
+          get("copy-status").textContent = "Выделите текст и скопируйте его через меню браузера.";
+          return;
+        }
+        manualCopy.hidden = true;
+        copyButton.focus();
+      }
+      if (requestedText === copyText) get("copy-status").textContent = "Расчёт скопирован.";
+    });
+
+    for (let value = settings.firstYear; value <= settings.lastYear; value++) year.add(new Option(value, value));
+    year.value = settings.defaultYear;
+    for (const [key, value] of Object.entries(settings.periods)) period.add(new Option(value.label, key));
+    period.value = settings.defaultPeriod;
+    addUnit(true);
+    for (let count = 0; count < settings.initialBranches; count++) addUnit();
+    get("add-unit").addEventListener("click", () => {
+      const name = addUnit();
+      update();
+      name.focus();
+    });
+    document.querySelector("main").addEventListener("input", event => {
+      if (event.target !== manualCopy) update();
+    });
+    update();
+  </script>
+</body>
+</html>
