@@ -75,7 +75,9 @@
       min-width: 0; width: 100%; border: 1px solid #ba9690; border-radius: 9px;
       background: #fff; color: var(--ink); padding: 10px; font: inherit; min-height: 44px;
     }
-    input[aria-invalid="true"] { border-color: #943420; }
+    .field:has(input[required]:enabled) > span::after { content: " *"; color: #821c35; }
+    input[data-missing] { border-color: #9d613a; background: #fff0d9; }
+    input[aria-invalid="true"] { border-color: #943420; background: #fff0ed; }
     textarea { resize: vertical; }
     :focus-visible { outline: 3px solid #9e4359; outline-offset: 2px; }
     button { min-height: 44px; padding: 8px 14px; border-radius: 9px; font: inherit; font-weight: 650; cursor: pointer; }
@@ -111,6 +113,31 @@
     .result dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 8px; align-items: baseline; border-top: 1px solid var(--line); padding: 6px 0; }
     .result dd { font-size: .89rem; text-align: right; }
     .copy-area { margin-top: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+    .certificate-controls { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .certificate-controls summary { cursor: pointer; color: var(--wine-dark); font-weight: 650; }
+    .certificate-controls .hint, .certificate-controls button { margin-top: 10px; }
+    #certificate { display: none; }
+    @page { size: A4 landscape; margin: 13mm 14mm; }
+    @media print {
+      :root { background: #fff; }
+      body.print-certificate > main { display: none; }
+      body.print-certificate #certificate {
+        display: block; color: #111; font: 10pt/1.35 system-ui, "Segoe UI", sans-serif;
+        overflow-wrap: anywhere;
+      }
+      #certificate h1 { font: bold 16pt/1.2 system-ui, "Segoe UI", sans-serif; letter-spacing: normal; max-width: none; }
+      #certificate h2 { color: #111; font-size: 11pt; margin: 12pt 0 4pt; break-after: avoid; }
+      #certificate p { margin: 4pt 0; }
+      #certificate table { border-collapse: collapse; width: 100%; margin: 8pt 0; }
+      #certificate thead { display: table-header-group; }
+      #certificate tr { break-inside: avoid; }
+      #certificate th, #certificate td { border: 1px solid #555; padding: 4pt; vertical-align: top; text-align: right; }
+      #certificate th:first-child, #certificate td:first-child { text-align: left; }
+      #certificate th:not(:first-child) { font-size: 8.5pt; }
+      #certificate tfoot { font-weight: bold; }
+      #certificate .signature { margin-top: 15pt; break-inside: avoid; }
+      #certificate strong { break-after: avoid; }
+    }
     .method { margin-top: 14px; font-size: .86rem; color: var(--muted); }
     .method summary { cursor: pointer; width: fit-content; color: var(--wine-dark); }
     .method p { margin-top: 7px; }
@@ -152,9 +179,10 @@
       <div class="fields">
         <label class="field"><span>Год</span><select id="year"></select></label>
         <label class="field"><span>Период</span><select id="period"></select></label>
-        <label class="field wide-mobile"><span>Налоговая база, ₽</span><input id="base" inputmode="decimal" placeholder="0,00"></label>
+        <label class="field wide-mobile"><span>Налоговая база, ₽</span><input id="base" inputmode="decimal" data-money required placeholder="0,00"></label>
       </div>
       <p class="hint" id="period-note"></p>
+      <p class="hint">Обязательные суммы и ставки отмечены *. Пустые обязательные поля подсвечены. Если сумма равна нулю, введите 0.</p>
       <label class="checkbox"><input id="custom-federal" type="checkbox"> <span>Другая федеральная ставка</span></label>
       <label class="field rate-field" id="federal-field" hidden><span>Федеральная ставка, %</span><input id="federal-rate" inputmode="decimal"></label>
       <p class="hint" id="standard-rates"></p>
@@ -187,6 +215,21 @@
         <p>Суммы показаны с копейками до зачёта авансов и применения вычетов. Для расчётов по закрытым подразделениям применяются специальные правила.</p>
         <p><a href="https://www.consultant.ru/document/cons_doc_LAW_28165/a6611e1b318d2a6ef1c541ed45e61a6e0f5d67a9/" target="_blank" rel="noopener">Статья 288 НК РФ</a> · <a href="https://www.nalog.gov.ru/rn77/taxation/taxes/profitul/" target="_blank" rel="noopener">Ставки и периоды на сайте ФНС</a></p>
       </details>
+      <details class="certificate-controls">
+        <summary>Справка-расчёт для ИФНС</summary>
+        <p class="hint">Для приложения к пояснениям. Заполните реквизиты и выберите «Печать или PDF».</p>
+        <div class="fields">
+          <label class="field wide-mobile"><span>Наименование организации</span><input id="certificate-org" maxlength="180"></label>
+          <label class="field"><span>ИНН</span><input id="certificate-inn" inputmode="numeric" maxlength="12"></label>
+          <label class="field"><span>КПП</span><input id="certificate-kpp" inputmode="numeric" maxlength="9"></label>
+          <label class="field wide-mobile"><span>Инспекция ФНС</span><input id="certificate-office" maxlength="160"></label>
+          <label class="field wide-mobile"><span>Номер и дата требования (если есть)</span><input id="certificate-reference" maxlength="100"></label>
+          <label class="field"><span>Дата справки</span><input id="certificate-date" type="date"></label>
+          <label class="field wide-mobile"><span>Должность и ФИО подписанта</span><input id="certificate-signer" maxlength="160"></label>
+        </div>
+        <button type="button" class="secondary" id="print-certificate" disabled>Печать или PDF</button>
+        <p id="certificate-status" class="hint" role="status">Сначала заполните данные для расчёта.</p>
+      </details>
       <div class="copy-area">
         <button type="button" class="primary" id="copy" disabled>Скопировать расчёт</button>
         <span class="hint" id="copy-status" role="status"></span>
@@ -195,14 +238,15 @@
     </section>
     <noscript>Для расчёта включите JavaScript в браузере.</noscript>
   </main>
+  <article id="certificate" aria-label="Печатная справка-расчёт"></article>
 
   <template id="unit-template">
     <article class="unit">
       <div class="unit-head"><h3></h3><button class="remove" type="button">Удалить</button></div>
       <div class="fields">
         <label class="field wide-mobile name-field"><span>Название подразделения</span><input name="unit-name" maxlength="100"></label>
-        <label class="field"><span>ФОТ, ₽</span><input name="payroll" inputmode="decimal" placeholder="0,00"></label>
-        <label class="field"><span>Средняя стоимость ОС, ₽</span><input name="assets" inputmode="decimal" placeholder="0,00"></label>
+        <label class="field"><span>ФОТ, ₽</span><input name="payroll" inputmode="decimal" data-money required placeholder="0,00"></label>
+        <label class="field"><span>Средняя стоимость ОС, ₽</span><input name="assets" inputmode="decimal" data-money required placeholder="0,00"></label>
       </div>
       <label class="checkbox"><input name="monthly-payroll" type="checkbox"> <span>Рассчитать ФОТ по месяцам</span></label>
       <div class="series payroll-series" hidden>
@@ -261,6 +305,8 @@
     const period = get("period");
     const copyButton = get("copy");
     const manualCopy = get("manual-copy");
+    const printButton = get("print-certificate");
+    let certificateCalculation = null;
     const amountFormat = new Intl.NumberFormat("ru-RU", {
       minimumFractionDigits: settings.moneyDecimals, maximumFractionDigits: settings.moneyDecimals
     });
@@ -300,8 +346,11 @@
       return { rows, payroll, assets, regionalTax, federalTax, total: roundMoney(regionalTax + federalTax) };
     }
 
+    const numberText = input => input.value.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+
     function readNumber(input, max = Number.MAX_SAFE_INTEGER / 100, min = 0) {
-      const raw = input.value.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+      const raw = numberText(input);
+      input.toggleAttribute("data-missing", raw === "");
       const value = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw) ? Number(raw) : NaN;
       const valid = Number.isFinite(value) && value >= min && value <= max;
       input.setAttribute("aria-invalid", String(raw !== "" && !valid));
@@ -344,6 +393,9 @@
           const input = document.createElement("input");
           input.inputMode = "decimal";
           input.placeholder = "0,00";
+          input.required = true;
+          input.dataset.money = "";
+          input.enterKeyHint = date === dates.at(-1) ? "done" : "next";
           input.dataset.date = date.key;
           input.value = saved.get(date.key) || "";
           label.append(title, input);
@@ -401,6 +453,7 @@
       card.querySelector(".custom-fields").hidden = !useCustom;
       const rateField = field("rate");
       rateField.placeholder = inputFormat.format(standardRate);
+      rateField.required = useCustom;
       const title = card.dataset.head ? settings.headName : name.value.trim() || name.placeholder;
       card.querySelector("h3").textContent = title;
       card.querySelector(".remove").setAttribute("aria-label", "Удалить: " + title);
@@ -422,6 +475,8 @@
     }
 
     function update() {
+      certificateCalculation = null;
+      printButton.disabled = true;
       const selectedPeriod = settings.periods[period.value];
       const rates = settings.rates.find(rule => year.value >= rule.from && year.value <= rule.through);
       get("period-note").textContent = "С 1 января по " + selectedPeriod.end + " " + year.value + " года. Все показатели введите за этот период.";
@@ -436,6 +491,7 @@
       const customFederal = get("custom-federal").checked;
       get("federal-field").hidden = !customFederal;
       federalInput.placeholder = inputFormat.format(rates.federal);
+      federalInput.required = customFederal;
       const base = readNumber(get("base"));
       const federalRate = customFederal ? readNumber(federalInput, 100) : rates.federal;
       const dates = getPeriodFields(Number(year.value), selectedPeriod);
@@ -446,6 +502,7 @@
       const ready = !incomplete && !zeroPayroll;
       get("results").hidden = !ready;
       copyButton.disabled = !ready;
+      get("certificate-status").hidden = ready;
       copyText = "";
       manualCopy.hidden = true;
       get("copy-status").textContent = "";
@@ -465,8 +522,89 @@
       get("federal-total").previousElementSibling.textContent = "В федеральный бюджет · " + rateText(federalRate);
       get("tax-total").textContent = money(result.total);
       get("company-totals").textContent = "По организации · ФОТ " + money(result.payroll) + " · средняя стоимость ОС " + money(result.assets);
-      renderBreakdown(result, base, federalRate, selectedPeriod.label + " " + year.value, note);
+      const periodTitle = selectedPeriod.label + " " + year.value;
+      certificateCalculation = { result, base, federalRate, periodTitle, note };
+      printButton.disabled = false;
+      renderBreakdown(result, base, federalRate, periodTitle, note);
     }
+
+    function renderCertificate({ result, base, federalRate, periodTitle, note }) {
+      const certificate = get("certificate");
+      certificate.replaceChildren();
+      const value = key => get("certificate-" + key).value.trim();
+      const addText = (tag, text, parent = certificate) => {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        parent.append(element);
+        return element;
+      };
+      addText("h1", "Справка-расчёт о распределении налога на прибыль организаций");
+      addText("p", "Приложение к пояснениям в налоговый орган");
+      addText("p", "Организация — " + (value("org") || "________________________") +
+        "    ·    ИНН " + (value("inn") || "____________") + "    ·    КПП " + (value("kpp") || "_________"));
+      if (value("office")) addText("p", "Налоговый орган — " + value("office"));
+      if (value("reference")) addText("p", "Требование ИФНС — " + value("reference"));
+      addText("p", "Дата справки — " + (value("date") ? value("date").split("-").reverse().join(".") : "____________"));
+      addText("p", "Период расчёта — " + periodTitle + " г.    ·    Налоговая база — " + money(base));
+      addText("p", "Доли рассчитаны по п. 2 ст. 288 НК РФ как среднее удельных весов расходов на оплату труда и средней остаточной стоимости амортизируемых основных средств.");
+      if (note) addText("p", note);
+
+      const table = document.createElement("table");
+      certificate.append(table);
+      const heading = table.createTHead().insertRow();
+      const headers = ["Подразделение", "ФОТ, ₽", "Вес ФОТ", "Средняя стоимость ОС, ₽", "Вес ОС",
+        "Доля прибыли", "База по доле, ₽", "Ставка", "Налог в бюджет субъекта РФ, ₽"];
+      for (const label of headers) addText("th", label, heading).scope = "col";
+      const body = table.createTBody();
+      for (const row of result.rows) {
+        const values = [row.title, amountFormat.format(row.payroll), percent(row.payrollShare),
+          amountFormat.format(row.assets), percent(row.assetsShare), percent(row.share),
+          amountFormat.format(row.base), rateText(row.rate), amountFormat.format(row.tax)];
+        const line = body.insertRow();
+        for (const item of values) addText("td", item, line);
+      }
+      const totals = ["Итого по организации", amountFormat.format(result.payroll), result.payroll ? "100%" : "—",
+        amountFormat.format(result.assets), result.assets ? "100%" : "—", "100%",
+        amountFormat.format(base), "—", amountFormat.format(result.regionalTax)];
+      const footer = table.createTFoot().insertRow();
+      for (const item of totals) addText("td", item, footer);
+
+      const preferential = result.rows.filter(row => row.reason);
+      if (preferential.length) {
+        addText("h2", "Основания применения региональных ставок");
+        for (const row of preferential) addText("p", row.title + " · " + rateText(row.rate) + " · " + row.reason);
+      }
+      addText("p", "Налог в бюджеты субъектов РФ — " + money(result.regionalTax));
+      addText("p", "Налог в федеральный бюджет — " + money(base) + " × " + rateText(federalRate) +
+        " = " + money(result.federalTax));
+      addText("p", "Всего исчислено — " + money(result.total));
+      addText("p", "Суммы приведены до зачёта авансовых платежей и применения налоговых вычетов.");
+      const supportingRows = result.rows.filter(row => row.payrollFormula || row.assetsFormula);
+      if (supportingRows.length) {
+        addText("h2", "Расшифровка исходных показателей");
+        for (const row of supportingRows) {
+          const line = addText("p", "");
+          addText("strong", row.title, line);
+          if (row.payrollFormula) line.append(document.createElement("br"), "ФОТ · " + row.payrollFormula);
+          if (row.assetsFormula) line.append(document.createElement("br"), "Средняя остаточная стоимость ОС · " + row.assetsFormula);
+        }
+      }
+      addText("p", (value("signer") || "Должность, ФИО ________________________") +
+        "    ·    Подпись ________________________").className = "signature";
+    }
+
+    const originalTitle = document.title;
+    printButton.addEventListener("click", () => {
+      if (!certificateCalculation) return;
+      renderCertificate(certificateCalculation);
+      document.body.classList.add("print-certificate");
+      document.title = "Справка-расчёт по налогу на прибыль " + certificateCalculation.periodTitle;
+      window.print();
+    });
+    window.addEventListener("afterprint", () => {
+      document.body.classList.remove("print-certificate");
+      document.title = originalTitle;
+    });
 
     function renderBreakdown(result, base, federalRate, selectedPeriod, note) {
       const breakdown = get("breakdown");
@@ -572,8 +710,30 @@
       update();
       name.focus();
     });
-    document.querySelector("main").addEventListener("input", event => {
+    function formatMoneyInput(input) {
+      if (input.getAttribute("aria-invalid") === "true") return;
+      const raw = numberText(input);
+      if (!raw) return;
+      const [rubles, fraction = ""] = raw.split(".");
+      const whole = rubles === "" ? "0" : rubles === "-" ? "-0" : rubles;
+      input.value = whole + "," + fraction.padEnd(2, "0");
+    }
+
+    const main = document.querySelector("main");
+    main.addEventListener("input", event => {
       if (event.target !== manualCopy) update();
+    });
+    main.addEventListener("focusout", event => {
+      if (event.target.matches("input[data-money]")) formatMoneyInput(event.target);
+    });
+    main.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.isComposing || !event.target.matches("input[data-money]")) return;
+      event.preventDefault();
+      const input = event.target;
+      formatMoneyInput(input);
+      if (input.hasAttribute("data-date")) {
+        input.closest("label").nextElementSibling?.querySelector("input").focus();
+      }
     });
     update();
   </script>
