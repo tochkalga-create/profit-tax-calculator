@@ -723,26 +723,53 @@
       update();
       name.focus();
     });
+    const groupRubles = rubles => rubles.replace(/\d(?=(?:\d{3})+$)/g, "$& ");
+
+    function groupMoneyInput(input) {
+      const raw = numberText(input);
+      if (!/^-?\d*(?:\.\d*)?$/.test(raw)) return;
+      const formatted = raw.replace(/^-?\d+/, groupRubles).replace(".", ",");
+      if (formatted === input.value) return;
+
+      // Keep the cursor after the same characters when grouping spaces change.
+      let remaining = input.value.slice(0, input.selectionStart).replace(/\s/g, "").length;
+      let position = 0;
+      while (remaining > 0) {
+        if (formatted[position] !== " ") remaining--;
+        position++;
+      }
+      input.value = formatted;
+      input.setSelectionRange(position, position);
+    }
+
     function formatMoneyInput(input) {
       if (input.getAttribute("aria-invalid") === "true") return;
       const raw = numberText(input);
       if (!raw) return;
       const [rubles, fraction = ""] = raw.split(".");
       const whole = rubles === "" ? "0" : rubles === "-" ? "-0" : rubles;
-      input.value = whole + "," + fraction.padEnd(2, "0");
+      input.value = groupRubles(whole) + "," + fraction.padEnd(2, "0");
     }
 
     const main = document.querySelector("main");
     main.addEventListener("input", event => {
-      if (event.target !== manualCopy) update();
+      const input = event.target;
+      if (!event.isComposing && input.matches("input[data-money]")) groupMoneyInput(input);
+      if (input !== manualCopy) update();
     });
     main.addEventListener("focusout", event => {
       if (event.target.matches("input[data-money]")) formatMoneyInput(event.target);
     });
     main.addEventListener("keydown", event => {
-      if (event.key !== "Enter" || event.isComposing || !event.target.matches("input[data-money]")) return;
-      event.preventDefault();
       const input = event.target;
+      if (event.isComposing || !input.matches("input[data-money]")) return;
+      const cursor = input.selectionStart;
+      if (cursor === input.selectionEnd) {
+        if (event.key === "Backspace" && input.value[cursor - 1] === " ") input.setSelectionRange(cursor - 1, cursor - 1);
+        if (event.key === "Delete" && input.value[cursor] === " ") input.setSelectionRange(cursor + 1, cursor + 1);
+      }
+      if (event.key !== "Enter") return;
+      event.preventDefault();
       formatMoneyInput(input);
       if (input.hasAttribute("data-date")) {
         input.closest("label").nextElementSibling?.querySelector("input").focus();
