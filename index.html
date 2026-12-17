@@ -160,6 +160,11 @@
       .totals div:last-child { grid-column: 1 / -1; }
       .primary { width: 100%; }
     }
+    .contact-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .contact-links li { min-width: 0; }
+    .contact-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 8px; overflow-wrap: anywhere; }
+    .contact-links .channel-link { border-radius: 9px; padding-inline: 14px; color: #fff; background: var(--wine); font-weight: 650; text-decoration: none; }
+    .contact-links .channel-link:hover { background: var(--wine-dark); }
   </style>
 </head>
 <body>
@@ -235,6 +240,14 @@
         <span class="hint" id="copy-status" role="status"></span>
         <textarea id="manual-copy" rows="7" aria-label="Текст расчёта для копирования" readonly hidden></textarea>
       </div>
+    </section>
+    <section class="contacts" aria-labelledby="contact-title">
+      <h2 id="contact-title">Контакты «Баланс решений»</h2>
+      <ul class="contact-links">
+        <li><a class="channel-link" href="https://max.ru/channel_balans_resh" target="_blank" rel="noopener noreferrer">Канал в MAX</a></li>
+        <li><a href="tel:+79096540885">+7 909 654-08-85</a></li>
+        <li><a href="mailto:tochka.lga@gmail.com">tochka.lga@gmail.com</a></li>
+      </ul>
     </section>
     <noscript>Для расчёта включите JavaScript в браузере.</noscript>
   </main>
